@@ -1,25 +1,23 @@
-name: Update broadcast stations
-
+name: Update anime calendar
 "on":
   workflow_dispatch:
   schedule:
     - cron: '17 */6 * * *'
   push:
-    branches:
-      - main
-    paths:
-      - 'scripts/update.py'
-      - '.github/workflows/update.yml'
-
+    branches: [main]
+    paths: ['index.html', 'scripts/update.py', '.github/workflows/update.yml']
 permissions:
-  contents: write
-
+  contents: read
+  pages: write
+  id-token: write
 concurrency:
-  group: station-update
-
+  group: anime-pages
 jobs:
   update:
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -27,8 +25,11 @@ jobs:
           python-version: '3.12'
       - run: python scripts/update.py
       - run: |
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add stations.json
-          git diff --cached --quiet || (git commit -m 'Update broadcast stations' && git push)
-
+          mkdir public
+          cp index.html schedule.js public/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+      - uses: actions/deploy-pages@v4
+        id: deploy
