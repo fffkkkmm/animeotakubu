@@ -31,3 +31,18 @@ for p in programs:
 if not rows: raise RuntimeError('No valid programs')
 print(f'channels={len(ch)} programs={len(rows)} titles={len(titles)}')
 Path('stations.json').write_text(json.dumps(dict(updatedAt=now.isoformat(),Programs=rows,Titles={t['TID']:t for t in titles}),ensure_ascii=False),encoding='utf-8')
+query='''query($start:Int,$end:Int,$page:Int){Page(page:$page,perPage:50){pageInfo{hasNextPage} airingSchedules(airingAt_greater:$start,airingAt_lesser:$end,sort:TIME){airingAt episode media{id title{native romaji} synonyms coverImage{large} countryOfOrigin format isAdult externalLinks{site url}}}}}'''
+items=[]; page=1
+while True:
+    payload=json.dumps(dict(query=query,variables=dict(start=int(start.timestamp()),end=int((start+dt.timedelta(days=42)).timestamp()),page=page))).encode()
+    req=urllib.request.Request('https://graphql.anilist.co',data=payload,headers={'Content-Type':'application/json','Accept':'application/json','User-Agent':'animeotakubu/1.0'})
+    with urllib.request.urlopen(req,timeout=60) as r: result=json.load(r)
+    if result.get('errors'): raise RuntimeError(result['errors'])
+    batch=result['data']['Page']
+    items.extend(x for x in batch['airingSchedules'] if x.get('media') and x['media']['countryOfOrigin']=='JP' and not x['media']['isAdult'] and x['media']['format'] in ('TV','TV_SHORT','ONA'))
+    if not batch['pageInfo']['hasNextPage']: break
+    page+=1; time.sleep(2)
+if not items: raise RuntimeError('No AniList schedules')
+data=dict(updatedAt=now.isoformat(),items=items,stations=json.loads(Path('stations.json').read_text(encoding='utf-8')))
+Path('schedule.js').write_text('window.ANIME_DATA = '+json.dumps(data,ensure_ascii=True,separators=(',',':'))+';\n',encoding='utf-8')
+print('AniList schedules:',len(items))
